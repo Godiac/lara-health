@@ -296,7 +296,9 @@ function getPurityTier(product, queryTerm, aliases = []) {
                new RegExp('\\b' + escapeRegex(t) + '\\b', 'i').test(tags);
     });
 
+    const isSearchingSet = /\b(set|seti|kit|kiti|kutu|kutusu)\b/i.test(q);
     const isExplicitMulti = /\b(multi|multivitamin|multi-vitamin|all-in-one|prenatal|spectrum|blend|greens|pack|packet|herbal mix)\b/i.test(title) ||
+                            (!isSearchingSet && /\b(set|seti|hediye kutusu)\b/i.test(title)) ||
                             /\b(multi|multivitamin|multi-vitamin)\b/i.test(tags);
 
     const searchedFamilyKeys = new Set();
@@ -1147,6 +1149,25 @@ function filterAndSortProducts() {
                 if (isHeroA && !isHeroB) return -1;
                 if (!isHeroA && isHeroB) return 1;
             }
+            const isHlyBrandQuery = qAll === 'hly' || qAll === 'hly aromaterapi' || qAll === 'hlyaromaterapi' || qAll === 'art de huile' || qAll === 'artdehuile' || qAll.includes('hülya kayhan') || qAll.includes('hulya kayhan');
+            if (isHlyBrandQuery) {
+                const hlyHeroRank = (p) => {
+                    const n = (p.urunAdi || '').toLowerCase();
+                    if (n.startsWith('avobiotic')) return 1;
+                    if (n.startsWith('cocobiotic')) return 2;
+                    if (n.startsWith('calenbiotic')) return 3;
+                    if (n.startsWith('hodanbiotic')) return 4;
+                    if (n.startsWith('aromaterapi detoks kiti')) return 5;
+                    if (n.startsWith('nosemix')) return 6;
+                    if (n.startsWith('chestmix')) return 7;
+                    if (n.startsWith('sleep intense')) return 8;
+                    if (n.startsWith('oral care oil')) return 9;
+                    return 99;
+                };
+                const rA = hlyHeroRank(a);
+                const rB = hlyHeroRank(b);
+                if (rA !== rB) return rA - rB;
+            }
 
             // 1. RELEVANCE LOCATION TIER: Title match (Tier 1) ALWAYS comes first!
             const locA = a._matchLocationTier || 1;
@@ -1179,6 +1200,10 @@ function filterAndSortProducts() {
             // 5. Title Starts-with or Standalone Word Match Bonus
             const titleA = toTrLower(a.urunAdi || '');
             const titleB = toTrLower(b.urunAdi || '');
+            const startsA = targetSortAliases.some(x => x.length >= 3 && titleA.startsWith(x));
+            const startsB = targetSortAliases.some(x => x.length >= 3 && titleB.startsWith(x));
+            if (startsA && !startsB) return -1;
+            if (!startsA && startsB) return 1;
             const exactA = targetSortAliases.some(x => titleA.startsWith(x) || new RegExp('\\b' + escapeRegex(x) + '\\b', 'i').test(titleA));
             const exactB = targetSortAliases.some(x => titleB.startsWith(x) || new RegExp('\\b' + escapeRegex(x) + '\\b', 'i').test(titleB));
             if (exactA && !exactB) return -1;
