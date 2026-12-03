@@ -1149,6 +1149,13 @@ function filterAndSortProducts() {
                 if (isHeroA && !isHeroB) return -1;
                 if (!isHeroA && isHeroB) return 1;
             }
+            const isNatrolQuery = qAll.includes('natrol');
+            if (isNatrolQuery) {
+                const isNatHeroA = (a.urunAdi || '').toLowerCase().includes('mint / nane');
+                const isNatHeroB = (b.urunAdi || '').toLowerCase().includes('mint / nane');
+                if (isNatHeroA && !isNatHeroB) return -1;
+                if (!isNatHeroA && isNatHeroB) return 1;
+            }
             const isHlyBrandQuery = qAll === 'hly' || qAll === 'hly aromaterapi' || qAll === 'hlyaromaterapi' || qAll === 'art de huile' || qAll === 'artdehuile' || qAll.includes('hülya kayhan') || qAll.includes('hulya kayhan');
             if (isHlyBrandQuery) {
                 const hlyHeroRank = (p) => {
