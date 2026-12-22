@@ -269,10 +269,34 @@ function initProductSearchIndex() {
     if (typeof ALL_PRODUCTS === 'undefined' || !Array.isArray(ALL_PRODUCTS)) return;
     for (let i = 0; i < ALL_PRODUCTS.length; i++) {
         const p = ALL_PRODUCTS[i];
-        if (!p._searchStr) {
-            p._searchStr = ((p.urunAdi || '') + ' ' + (p.marka || '') + ' ' + (p.icerik || '') + ' ' + (p.endikasyon || '') + ' ' + (p.tags || '')).toLowerCase();
-            p._titleLower = (p.urunAdi || '').toLowerCase();
-            p._brandLower = (p.marka || '').toLowerCase();
+        if (p._canonTitle === undefined) {
+            p._trTitle = toTrLower(p.urunAdi || '');
+            p._trBrand = toTrLower(p.marka || '');
+            p._trTags = toTrLower(Array.isArray(p.tags) ? p.tags.join(', ') : (p.tags || ''));
+            p._trIcerik = toTrLower(p.icerik || '');
+            p._trEndikasyon = toTrLower(p.endikasyon || '');
+
+            p._cleanTitle = getCleanString(p._trTitle);
+            p._cleanBrand = getCleanString(p._trBrand);
+            p._cleanTags = getCleanString(p._trTags);
+            p._cleanIcerik = getCleanString(p._trIcerik);
+            p._cleanEndikasyon = getCleanString(p._trEndikasyon);
+
+            p._canonTitle = getCanonicalCleanString(p._trTitle);
+            p._canonBrand = getCanonicalCleanString(p._trBrand);
+            p._canonTags = getCanonicalCleanString(p._trTags);
+            p._canonIcerik = getCanonicalCleanString(p._trIcerik);
+            p._canonEndikasyon = getCanonicalCleanString(p._trEndikasyon);
+
+            p._canonColTitle = collapseDoubleLetters(p._canonTitle);
+            p._canonColBrand = collapseDoubleLetters(p._canonBrand);
+            p._canonColTags = collapseDoubleLetters(p._canonTags);
+            p._canonColIcerik = collapseDoubleLetters(p._canonIcerik);
+            p._canonColEndikasyon = collapseDoubleLetters(p._canonEndikasyon);
+
+            p._searchStr = (p._trTitle + ' ' + p._trBrand + ' ' + p._trIcerik + ' ' + p._trEndikasyon + ' ' + p._trTags);
+            p._titleLower = p._trTitle;
+            p._brandLower = p._trBrand;
         }
     }
 }
@@ -447,158 +471,486 @@ function toTrLower(str) {
 
 function getCleanString(str) {
     if (!str) return '';
-    return toTrLower(str).replace(/[\s\-_'’.,/()+=]+/g, '');
+    return toTrLower(str).replace(/[\s\-_'’.,/()+=®™]+/g, '');
 }
 
-// EXTENDED QUERY PROFILE (SYNONYM & STEMMING ENGINE)
+// ============================================================================
+// BILINGUAL (TR <-> EN) & COMPOUND/SPLIT CLINICAL NORMALIZATION ENGINE
+// ============================================================================
+function getCanonicalText(str) {
+    if (!str) return '';
+    let s = toAsciiLower(str);
+
+    // 1. Word-boundary replacements before space stripping
+    s = s
+        .replace(/\bvitamini\b|\bvitamins\b/g, 'vitamin')
+        .replace(/\bcapsules?\b|\bkapsuller\b/g, 'kapsul')
+        .replace(/\btablets?\b/g, 'tablet')
+        .replace(/\bdrops\b/g, 'damla')
+        .replace(/\bspray\b/g, 'sprey')
+        .replace(/\bliquid\b/g, 'likit')
+        .replace(/\bpowder\b/g, 'toz')
+        .replace(/\bsachets?\b/g, 'sase')
+        .replace(/\bactive\b/g, 'aktif')
+        .replace(/\bbalans\b/g, 'balance')
+        .replace(/\balpha\b/g, 'alfa');
+
+    // 2. Clinical & chemical root canonicalizations (works inside compound words too:
+    // e.g. Methylbalance <-> metilbalance, Methylife <-> metillife, Omnibiotic <-> omnibiyotik, CollagenComplex <-> kolajenkompleks)
+    s = s
+        .replace(/phytomelatonin|phyto-melatonin/g, 'fitomelatonin')
+        .replace(/methyl/g, 'metil')
+        .replace(/hydroxo|hydroxy|hidroksi/g, 'hidrokso')
+        .replace(/adenosyl/g, 'adenozil')
+        .replace(/cyano/g, 'siyano')
+        .replace(/cobalamin/g, 'kobalamin')
+        .replace(/folate/g, 'folat')
+        .replace(/folic/g, 'folik')
+        .replace(/collagen|kollajen/g, 'kolajen')
+        .replace(/coenzyme/g, 'koenzim')
+        .replace(/complex|kompleksi/g, 'kompleks')
+        .replace(/bisglycinate/g, 'bisglisinat')
+        .replace(/glycinate/g, 'glisinat')
+        .replace(/citrate/g, 'sitrat')
+        .replace(/malate/g, 'malat')
+        .replace(/taurate|taurinat/g, 'taurat')
+        .replace(/threonate/g, 'treonat')
+        .replace(/picolinate/g, 'pikolinat')
+        .replace(/gluconate/g, 'glukonat')
+        .replace(/orotate/g, 'orotat')
+        .replace(/ascorbate/g, 'askorbat')
+        .replace(/ascorbic/g, 'askorbik')
+        .replace(/fumarate/g, 'fumarat')
+        .replace(/sulfate|sulphate/g, 'sulfat')
+        .replace(/carbonate/g, 'karbonat')
+        .replace(/chelated|chelate/g, 'selat')
+        .replace(/glutathione/g, 'glutatyon')
+        .replace(/curcumin/g, 'kurkumin')
+        .replace(/quercetin|kersetin/g, 'kuersetin')
+        .replace(/citicoline|sitikoline/g, 'sitikolin')
+        .replace(/phosphatidyl/g, 'fosfatidil')
+        .replace(/ubiquinol/g, 'ubikinol')
+        .replace(/ubiquinone/g, 'ubikinon')
+        .replace(/magnesium/g, 'magnezyum')
+        .replace(/calcium/g, 'kalsiyum')
+        .replace(/potassium/g, 'potasyum')
+        .replace(/selenium/g, 'selenyum')
+        .replace(/chromium/g, 'krom')
+        .replace(/\bzinc\b|\bzink\b/g, 'cinko')
+        .replace(/probiotics?|probiyotikler/g, 'probiyotik')
+        .replace(/prebiotics?|prebiyotikler/g, 'prebiyotik')
+        .replace(/postbiotics?|postbiyotikler/g, 'postbiyotik')
+        .replace(/biotic/g, 'biyotik')
+        .replace(/butyrate/g, 'butirat')
+        .replace(/enzymes?|enzym/g, 'enzim')
+        .replace(/hyaluronic|hiyaluronik/g, 'hyaluronik')
+        .replace(/carnitine/g, 'karnitin')
+        .replace(/theanine/g, 'teanin')
+        .replace(/taurine/g, 'taurin')
+        .replace(/arginine/g, 'arjinin')
+        .replace(/citrulline/g, 'sitrulin')
+        .replace(/lysine/g, 'lizin')
+        .replace(/glutamine/g, 'glutamin')
+        .replace(/cysteine/g, 'sistein')
+        .replace(/acetyl/g, 'asetil')
+        .replace(/tyrosine/g, 'tirozin')
+        .replace(/tryptophan/g, 'triptofan')
+        .replace(/serine/g, 'serin')
+        .replace(/glycine/g, 'glisin')
+        .replace(/betaine/g, 'betain')
+        .replace(/choline/g, 'kolin')
+        .replace(/inositol/g, 'inozitol')
+        .replace(/creatine/g, 'kreatin')
+        .replace(/biyotin/g, 'biotin')
+        .replace(/benfotiamine/g, 'benfotiamin')
+        .replace(/thiamine?/g, 'tiamin')
+        .replace(/niacinamide|nicotinamide|nikotinamid/g, 'niasinamid')
+        .replace(/niacin/g, 'niasin')
+        .replace(/pantothenic/g, 'pantotenik')
+        .replace(/pyridoxal/g, 'piridoksal')
+        .replace(/pyridoxine/g, 'piridoksin')
+        .replace(/cholecalciferol/g, 'kolekalsiferol')
+        .replace(/menaquinone/g, 'menakinon')
+        .replace(/tocopherol/g, 'tokoferol')
+        .replace(/tocotrienol/g, 'tokotrienol')
+        .replace(/lipoic/g, 'lipoik')
+        .replace(/urolithine?/g, 'urolitin')
+        .replace(/spermidine/g, 'spermidin')
+        .replace(/pterostilbene/g, 'pterostilben')
+        .replace(/astaxanthin/g, 'astaksantin')
+        .replace(/zeaxanthin/g, 'zeaksantin')
+        .replace(/lycopene/g, 'likopen')
+        .replace(/lactoferrin/g, 'laktoferrin')
+        .replace(/colostrum/g, 'kolostrum')
+        .replace(/melatonine/g, 'melatonin')
+        .replace(/liposomal/g, 'lipozomal')
+        .replace(/hydroly[sz]ed/g, 'hidrolize')
+        .replace(/micronized/g, 'mikronize')
+        .replace(/glucosamine/g, 'glukozamin')
+        .replace(/chondroitin/g, 'kondroitin')
+        .replace(/peptides?|peptid/g, 'peptit')
+        .replace(/berberine/g, 'berberin')
+        .replace(/rhodiola/g, 'rodiola')
+        .replace(/cordyceps/g, 'kordiseps')
+        .replace(/silymarin/g, 'silimarin');
+
+    return s;
+}
+
+function getCanonicalCleanString(str) {
+    if (!str) return '';
+    return getCanonicalText(str).replace(/[\s\-_'’.,/()+=®™]+/g, '');
+}
+
+function collapseDoubleLetters(str) {
+    if (!str) return '';
+    return str.replace(/([a-z])\1+/g, '$1');
+}
+
+const BILINGUAL_SYNONYM_GROUPS = [
+    ['metil', 'methyl', 'metilasyon', 'methylation'],
+    ['metilkobalamin', 'methylcobalamin', 'mecobalactive'],
+    ['metilfolat', 'methylfolate', 'l-metilfolat', 'l-methylfolate', '5-mthf', 'quatrefolic'],
+    ['folat', 'folate', 'folik asit', 'folic acid', '5-mthf', 'quatrefolic', 'metilfolat', 'methylfolate'],
+    ['magnezyum', 'magnesium'],
+    ['glisinat', 'glycinate', 'bisglisinat', 'bisglycinate'],
+    ['malat', 'malate'],
+    ['taurat', 'taurate'],
+    ['sitrat', 'citrate'],
+    ['treonat', 'threonate', 'l-treonat', 'l-threonate'],
+    ['pikolinat', 'picolinate'],
+    ['glukonat', 'gluconate'],
+    ['orotat', 'orotate'],
+    ['çinko', 'cinko', 'zinc', 'zink'],
+    ['demir', 'iron'],
+    ['bakır', 'bakir', 'copper'],
+    ['iyot', 'iodine', 'kelp'],
+    ['selenyum', 'selenium', 'selenometiyonin', 'selenomethionine'],
+    ['kalsiyum', 'calcium'],
+    ['potasyum', 'potassium'],
+    ['krom', 'chromium'],
+    ['bor', 'boron'],
+    ['silika', 'silica', 'silisyum', 'silicon'],
+    ['kolajen', 'kollajen', 'collagen'],
+    ['kompleks', 'kompleksi', 'complex'],
+    ['koenzim', 'coenzyme', 'coq10', 'q10'],
+    ['ubikinol', 'ubiquinol'],
+    ['ubikinon', 'ubiquinone'],
+    ['glutatyon', 'glutathione', 'setria'],
+    ['sitikolin', 'citicoline', 'cognizin', 'cdp-kolin', 'cdp-choline'],
+    ['kolin', 'choline'],
+    ['betain', 'betaine', 'trimetilglisin', 'trimethylglycine', 'tmg'],
+    ['ürolitin', 'urolitin', 'urolithin', 'mitopure'],
+    ['probiyotik', 'probiotic', 'probiotics'],
+    ['prebiyotik', 'prebiotic', 'prebiotics', 'inülin', 'inulin'],
+    ['postbiyotik', 'postbiotic', 'postbiotics'],
+    ['bütirat', 'butirat', 'butyrate'],
+    ['hyaluronik', 'hiyalüronik', 'hiyaluronik', 'hyaluronic'],
+    ['karnitin', 'carnitine', 'l-karnitin', 'l-carnitine', 'alcar'],
+    ['teanin', 'theanine', 'l-teanin', 'l-theanine'],
+    ['taurin', 'taurine'],
+    ['arjinin', 'arginine', 'l-arjinin', 'l-arginine'],
+    ['sitrülin', 'sitrulin', 'citrulline'],
+    ['lizin', 'lysine'],
+    ['glutamin', 'glutamine', 'l-glutamin', 'l-glutamine'],
+    ['glisin', 'glycine'],
+    ['serin', 'serine'],
+    ['sistein', 'cysteine', 'nac', 'acetylcysteine', 'asetilsistein'],
+    ['biyotin', 'biotin'],
+    ['tiamin', 'thiamine', 'benfotiamin', 'benfotiamine'],
+    ['niasin', 'niacin', 'niasinamid', 'niacinamide', 'nikotinamid', 'nicotinamide'],
+    ['pantotenik', 'pantothenic'],
+    ['piridoksal', 'pyridoxal', 'p5p', 'p-5-p'],
+    ['berberin', 'berberine'],
+    ['kurkumin', 'kürkümin', 'curcumin', 'zerdeçal', 'zerdecal', 'turmeric'],
+    ['kuersetin', 'kersetin', 'quercetin'],
+    ['rodiola', 'rhodiola'],
+    ['kordiseps', 'cordyceps'],
+    ['ashwagandha', 'aşvaganda', 'asvaganda'],
+    ['devedikeni', 'deve dikeni', 'milk thistle', 'silimarin', 'silymarin'],
+    ['enginar', 'artichoke'],
+    ['karahindiba', 'dandelion'],
+    ['sarımsak', 'sarimsak', 'garlic', 'allisin', 'allicin'],
+    ['zencefil', 'ginger'],
+    ['tarçın', 'tarcin', 'cinnamon'],
+    ['karanfil', 'clove'],
+    ['kekik', 'oregano'],
+    ['kızılcık', 'kizilcik', 'turna yemişi', 'turna yemisi', 'cranberry'],
+    ['yaban mersini', 'blueberry', 'bilberry'],
+    ['aronya', 'chokeberry', 'aronia'],
+    ['mürver', 'murver', 'kara mürver', 'elderberry', 'sambucus'],
+    ['ekinezya', 'echinacea'],
+    ['akgünlük', 'akgunluk', 'frankincense', 'boswellia'],
+    ['kantaron', 'sarı kantaron', 'st john', 'hypericum'],
+    ['aynısefa', 'aynisefa', 'calendula'],
+    ['papatya', 'chamomile'],
+    ['lavanta', 'lavender'],
+    ['melisa', 'oğul otu', 'lemon balm'],
+    ['çarkıfelek', 'passiflora', 'passion flower', 'passionflower'],
+    ['kediotu', 'kedi otu', 'valerian'],
+    ['yeşil çay', 'yesil cay', 'green tea', 'egcg'],
+    ['üzüm çekirdeği', 'uzum cekirdegi', 'grape seed'],
+    ['çörek otu', 'corek otu', 'black seed', 'nigella'],
+    ['hodan', 'borage'],
+    ['çuha çiçeği', 'evening primrose'],
+    ['aslan yelesi', 'lions mane', "lion's mane", 'hericium'],
+    ['hayıt', 'hayit', 'vitex', 'chasteberry'],
+    ['cüce palmiye', 'saw palmetto'],
+    ['balık yağı', 'balik yagi', 'fish oil', 'omega-3', 'omega 3', 'omega3'],
+    ['laktoferrin', 'lactoferrin'],
+    ['kolostrum', 'colostrum'],
+    ['glukozamin', 'glucosamine'],
+    ['kondroitin', 'chondroitin'],
+    ['astaksantin', 'astaxanthin'],
+    ['lipozomal', 'liposomal'],
+    ['balans', 'balance', 'denge'],
+    ['aktif', 'active'],
+    ['sprey', 'spray'],
+    ['damla', 'drops'],
+    ['uyku', 'sleep'],
+    ['saç', 'sac', 'hair'],
+    ['cilt', 'skin'],
+    ['eklem', 'joint'],
+    ['kemik', 'bone'],
+    ['karaciğer', 'karaciger', 'liver']
+];
+
+const COMPOUND_SPLIT_PREFIXES = [
+    'omnibiyotik', 'metacare', 'magnezyum', 'probiyotik', 'prebiyotik', 'lipozomal',
+    'nutraxin', 'venatura', 'sorvagen', 'swanson', 'koenzim', 'kolajen', 'vitamin',
+    'nbtlife', 'newlife', 'velavit', 'wellcare', 'bigjoy', 'natrol', 'thorne',
+    'solgar', 'voonka', 'ocean', 'orzax', 'assos', 'metil', 'aktif', 'omega'
+];
+
+// Words that must match on word-start / word-boundary to avoid false inner-word substrings (e.g. "iron" inside "spironolactone")
+const BOUNDARY_STRICT_WORDS = new Set([
+    'iron', 'bor', 'boron', 'msm', 'nac', 'epa', 'dha', 'gla', 'cla', 'ala', 'tmg',
+    'sac', 'saç', 'hair', 'cilt', 'skin', 'bone', 'gut', 'tab', 'vit', 'kelp'
+]);
+
+function getBilingualTokenVariants(tok, isMultiTokenQuery = false) {
+    const t = toTrLower(tok).trim();
+    const tAscii = toAsciiLower(tok).trim();
+    const tCanon = getCanonicalCleanString(tok);
+    const set = new Set([t, tAscii, tCanon].filter(Boolean));
+
+    // In multi-word queries like "metil balance" or "metil guard", keep "metil"/"methyl" exact root
+    if (isMultiTokenQuery && (t === 'metil' || t === 'methyl' || tCanon === 'metil')) {
+        return ['metil', 'methyl'];
+    }
+
+    for (const grp of BILINGUAL_SYNONYM_GROUPS) {
+        const hit = grp.some(w => {
+            const wLow = toTrLower(w);
+            const wAscii = toAsciiLower(w);
+            const wCanon = getCanonicalCleanString(w);
+            return wLow === t || wAscii === tAscii || (wCanon.length >= 3 && wCanon === tCanon);
+        });
+        if (hit) {
+            grp.forEach(w => {
+                set.add(toTrLower(w));
+                set.add(toAsciiLower(w));
+                const wc = getCanonicalCleanString(w);
+                if (wc) set.add(wc);
+            });
+        }
+    }
+    return [...set].filter(Boolean);
+}
+
+function tryDecompoundSingleToken(canonToken) {
+    if (!canonToken || canonToken.length < 6) return null;
+    for (const pref of COMPOUND_SPLIT_PREFIXES) {
+        if (canonToken.startsWith(pref) && canonToken.length > pref.length + 1) {
+            const tail = canonToken.slice(pref.length);
+            if (tail.length >= 2) {
+                return [pref, tail];
+            }
+        }
+    }
+    return null;
+}
+
+// EXTENDED QUERY PROFILE (BILINGUAL SYNONYM, STEMMING & COMPOUND ENGINE)
 function getExtendedQueryProfile(query) {
     if (!query) return null;
     const q = toTrLower(query).trim();
-    const qAscii = typeof toAsciiLower === 'function' ? toAsciiLower(query).trim() : q;
+    const qAscii = toAsciiLower(query).trim();
     if (!q) return null;
 
+    const qClean = getCleanString(q);
+    const qCanonClean = getCanonicalCleanString(q);
+    const qCanonCollapsed = collapseDoubleLetters(qCanonClean);
+
+    const rawTokens = q.split(/[\s\-_'’.,/()+=]+/).filter(Boolean);
+    const strippedTokens = rawTokens.length > 1
+        ? rawTokens.filter(t => !['vitamini', 'vitamını', 'vitamin', 'vit', 've', 'ile'].includes(t))
+        : rawTokens;
+    const tokens = strippedTokens.length > 0 ? strippedTokens : rawTokens;
+
+    // Only activate single-concept intent when the query IS that single concept (prevents "magnezyum glisinat" from matching all magnesium!)
     const intent = getClinicalQueryIntent(q);
+    const isSingleConceptQuery = tokens.length === 1 || (intent && intent.exactPhrases && intent.exactPhrases.includes(q));
+
     const aliases = new Set();
     aliases.add(q);
     if (qAscii) aliases.add(qAscii);
+    if (qClean && qClean.length >= 3) aliases.add(qClean);
+    if (qCanonClean && qCanonClean.length >= 3) aliases.add(qCanonClean);
 
-    // Whitespace, hyphen & punctuation agnostic alias expansion
-    // e.g. "omega life" <-> "omegalife", "d3 k2" <-> "d3k2", "new life" <-> "newlife"
-    const qClean = getCleanString(q);
-    if (qClean && qClean !== q && qClean.length >= 3) {
-        aliases.add(qClean);
-    }
-
-    // Split into tokens for multi-token / cross-field matching
-    const tokens = q.split(/[\s\-_'’.,/()+=]+/).filter(Boolean);
-
-    let family = intent ? intent.family : null;
+    let family = (intent && isSingleConceptQuery) ? intent.family : null;
     let unitType = intent ? intent.unitType : 'mass';
     let isEnzyme = false;
 
-    // IV Therapy Query ("iv", "ıv", "iv therapy", "serum")
+    // IV Therapy Query
     if (q === 'iv' || q === 'ıv' || qAscii === 'iv' || q.includes('iv therapy') || q.includes('ıv therapy')) {
         family = 'IV_THERAPY';
-        aliases.add('iv');
-        aliases.add('ıv');
-        aliases.add('iv therapy');
-        aliases.add('ıv terapi');
-        aliases.add('intravenöz');
-        aliases.add('serum');
+        ['iv', 'ıv', 'iv therapy', 'ıv terapi', 'intravenöz', 'serum'].forEach(a => aliases.add(a));
     }
 
-    // Gut / Bağırsak Query ("bağırsak", "bagirsak", "barsak", "gut", "mikrobiyom")
+    // Gut / Bağırsak Query (single concept)
     if (q === 'bağırsak' || q === 'bagirsak' || q === 'barsak' || qAscii === 'bagirsak' || qAscii === 'barsak') {
         family = 'GUT_HEALTH';
-        aliases.add('bağırsak');
-        aliases.add('bagirsak');
-        aliases.add('barsak');
-        aliases.add('mikrobiyota');
-        aliases.add('mikrobiyom');
-        aliases.add('microbiome');
-        aliases.add('probiyotik');
-        aliases.add('probiotic');
-        aliases.add('gut');
-        aliases.add('gastrointestinal');
-        aliases.add('sindirim');
+        ['bağırsak', 'bagirsak', 'barsak', 'mikrobiyota', 'mikrobiyom', 'microbiome', 'probiyotik', 'probiotic', 'gut', 'gastrointestinal', 'sindirim'].forEach(a => aliases.add(a));
     }
 
-    // 1. Enzyme Query (Turkish "enzim" <-> English "enzym/enzyme/enzymes")
-    if (/^(enzim|enzym|enzyme|enzymes|sindirim\s*enzimi|digestive\s*enzymes?)$/i.test(q) ||
-        q === 'enzim' || q === 'enzym' || q.includes('enzim') || q.includes('enzym')) {
-        if (!q.includes('koenzim') && !q.includes('coenzyme') && !q.includes('coq10') && !q.includes('ubiquin')) {
-            family = 'ENZYME';
-            isEnzyme = true;
-            aliases.add('enzim');
-            aliases.add('enzym');
-            aliases.add('enzyme');
-            aliases.add('enzymes');
-            aliases.add('sindirim enzimi');
-            aliases.add('digestive enzyme');
-            aliases.add('digestive enzymes');
-        }
+    // Enzyme Query
+    if (/^(enzim|enzym|enzyme|enzymes|sindirim\s*enzimi|digestive\s*enzymes?)$/i.test(q)) {
+        family = 'ENZYME';
+        isEnzyme = true;
+        ['enzim', 'enzym', 'enzyme', 'enzymes', 'sindirim enzimi', 'digestive enzyme', 'digestive enzymes'].forEach(a => aliases.add(a));
     }
 
-    // 2. Vitamin General Query ("vitamin" / "vitamini" / "vitamins")
+    // Vitamin General Query
     if (/^(vitamin|vitamini|vitamını|vitamins|vit|multivitamin|multivitamini)$/i.test(q)) {
         family = family || 'VITAMIN_GENERAL';
-        aliases.add('vitamin');
-        aliases.add('vitamini');
-        aliases.add('vitamını');
-        aliases.add('vitamins');
-        aliases.add('vit');
-        aliases.add('multivitamin');
-        aliases.add('multi-vitamin');
+        ['vitamin', 'vitamini', 'vitamını', 'vitamins', 'vit', 'multivitamin', 'multi-vitamin'].forEach(a => aliases.add(a));
     }
 
-    // 3. B12 Specific Query
-    if (family === 'B12_VITAMIN' || /^(b12|b-12|b\s*12|metilkobalamin|kobalamin)$/i.test(q)) {
+    // B12 Specific Query (only when standalone concept)
+    if (isSingleConceptQuery && (family === 'B12_VITAMIN' || /^(b12|b-12|b\s*12|metilkobalamin|methylcobalamin|kobalamin|cobalamin)$/i.test(q))) {
         family = 'B12_VITAMIN';
         unitType = 'mcg';
-        aliases.add('b12');
-        aliases.add('b-12');
-        aliases.add('b 12');
-        aliases.add('vitamin b12');
-        aliases.add('b12 vitamini');
-        aliases.add('metilkobalamin');
-        aliases.add('methylcobalamin');
-        aliases.add('adenozilkobalamin');
-        aliases.add('hidroksokobalamin');
-        aliases.add('siyanokobalamin');
-        aliases.add('kobalamin');
-        aliases.add('mecobalactive');
+        ['b12', 'b-12', 'b 12', 'vitamin b12', 'b12 vitamini', 'metilkobalamin', 'methylcobalamin', 'adenozilkobalamin', 'adenosylcobalamin', 'hidroksokobalamin', 'hydroxocobalamin', 'siyanokobalamin', 'cyanocobalamin', 'kobalamin', 'cobalamin', 'mecobalactive'].forEach(a => aliases.add(a));
     }
 
-    // 4. Urolithin A Query ("urolitin" <-> "urolithin a" <-> "ürolitin")
-    if (family === 'UROLITHIN' || /^(urolitin|urolitin\s*a|ürolitin|ürolitin\s*a|urolithin|urolithin\s*a|mitopure|prolithin)$/i.test(q) ||
-        q.includes('urolitin') || q.includes('ürolitin') || q.includes('urolithin')) {
+    // Urolithin A Query
+    if (isSingleConceptQuery && (family === 'UROLITHIN' || /^(urolitin|urolitin\s*a|ürolitin|ürolitin\s*a|urolithin|urolithin\s*a|mitopure|prolithin)$/i.test(q))) {
         family = 'UROLITHIN';
-        aliases.add('urolitin');
-        aliases.add('urolitin a');
-        aliases.add('ürolitin');
-        aliases.add('ürolitin a');
-        aliases.add('urolithin');
-        aliases.add('urolithin a');
-        aliases.add('urolithine');
-        aliases.add('mitopure');
-        aliases.add('prolithin');
-        aliases.add('prolithin a');
-        aliases.add('n-ürolit');
+        ['urolitin', 'urolitin a', 'ürolitin', 'ürolitin a', 'urolithin', 'urolithin a', 'urolithine', 'mitopure', 'prolithin', 'prolithin a', 'n-ürolit'].forEach(a => aliases.add(a));
     }
 
-    if (intent) {
+    if (intent && isSingleConceptQuery) {
         (intent.sortAliases || []).forEach(a => aliases.add(toTrLower(a)));
         (intent.highlightTerms || []).forEach(a => aliases.add(toTrLower(a)));
     }
 
-    const matchedIng = matchQueryToIngredient(q);
-    if (matchedIng) {
-        aliases.add(toTrLower(matchedIng.name));
-        (matchedIng.aliases || []).forEach(a => aliases.add(toTrLower(a)));
+    if (isSingleConceptQuery) {
+        const matchedIng = matchQueryToIngredient(q);
+        if (matchedIng) {
+            aliases.add(toTrLower(matchedIng.name));
+            (matchedIng.aliases || []).forEach(a => aliases.add(toTrLower(a)));
+        }
     }
+
+    // Build bilingual token variant groups for every token
+    const tokenGroups = tokens.map(t => getBilingualTokenVariants(t, tokens.length > 1));
+    if (tokens.length === 1) {
+        tokenGroups[0].forEach(v => aliases.add(v));
+    }
+
+    // Decompound fallback for unspaced compound queries like "oceanfolat", "orzaxmetil", "oceanb12"
+    const decompParts = (tokens.length === 1) ? tryDecompoundSingleToken(qCanonClean) : null;
+    const decompGroups = decompParts ? decompParts.map(pt => getBilingualTokenVariants(pt, true)) : null;
+
+    const aliasList = [...aliases].filter(Boolean);
+    const compiledAliases = compileVariantGroup(aliasList);
+    const compiledTokenGroups = tokenGroups.map(compileVariantGroup);
+    const compiledDecompGroups = decompGroups ? decompGroups.map(compileVariantGroup) : null;
 
     return {
         raw: q,
         qClean,
+        qCanonClean,
+        qCanonCollapsed,
         tokens,
+        tokenGroups,
+        decompGroups,
+        compiledAliases,
+        compiledTokenGroups,
+        compiledDecompGroups,
+        isSingleConceptQuery,
         family,
         unitType,
         isEnzyme,
-        aliases: [...aliases].filter(Boolean),
+        aliases: aliasList,
         intent
     };
 }
 
+function compileVariantGroup(variants) {
+    if (!variants) return [];
+    const seen = new Set();
+    const out = [];
+    for (const v of variants) {
+        if (!v || seen.has(v)) continue;
+        seen.add(v);
+        if (v.length <= 2) {
+            out.push({
+                mode: 'short2',
+                re: new RegExp('(?:^|[^a-z0-9ğüşıöç])' + escapeRegex(v) + '(?:$|[^a-z0-9ğüşıöç])', 'i')
+            });
+        } else if (v.length === 3 || BOUNDARY_STRICT_WORDS.has(v)) {
+            out.push({
+                mode: 'strict',
+                v,
+                hasDigit: /\d/.test(v),
+                re: new RegExp('(?:^|[^a-zğüşıöç])' + escapeRegex(v) + (BOUNDARY_STRICT_WORDS.has(v) ? '(?:$|[^a-zğüşıöç])' : ''), 'i')
+            });
+        } else {
+            const vCanon = getCanonicalCleanString(v);
+            out.push({
+                mode: 'sub',
+                v,
+                vCanon: vCanon.length >= 4 ? vCanon : '',
+                vCanonCol: vCanon.length >= 6 ? collapseDoubleLetters(vCanon) : ''
+            });
+        }
+    }
+    return out;
+}
+
+function matchVariantGroupInField(compiledGroup, rawField, cleanField, canonField, canonCollapsedField) {
+    if (!rawField || !compiledGroup || compiledGroup.length === 0) return false;
+    for (let i = 0; i < compiledGroup.length; i++) {
+        const d = compiledGroup[i];
+        if (d.mode === 'short2') {
+            if (d.re.test(rawField)) return true;
+        } else if (d.mode === 'strict') {
+            if (d.re.test(rawField)) return true;
+            if (d.hasDigit && canonField && canonField.includes(d.v)) return true;
+        } else {
+            if (rawField.includes(d.v)) return true;
+            if (cleanField && cleanField.includes(d.v)) return true;
+            if (d.vCanon && canonField) {
+                if (canonField.includes(d.vCanon)) return true;
+                if (d.vCanonCol && canonCollapsedField && canonCollapsedField.includes(d.vCanonCol)) return true;
+            }
+        }
+    }
+    return false;
+}
+
 // RELEVANCE LOCATION TIER COMPUTATION:
 // 1 = Title Direct Match (İsimde Doğrudan Geçenler - En Üstte)
-// 2 = Brand or Key Tag Match
+// 2 = Brand or Key Tag Match (veya Başlık + Marka/Etiket birleşimi)
 // 3 = Formulation (icerik) Match
 // 4 = Indication / Description (endikasyon) Match
 // 999 = No Match
 function computeSingleLocationTier(product, profile) {
     if (!profile) return 1;
 
-    // IV Therapy short-circuit: Strictly match IV products and exclude false positives like "sıvı"
+    // IV Therapy short-circuit
     if (profile.family === 'IV_THERAPY' || profile.raw === 'iv' || profile.raw === 'ıv' || profile.qClean === 'iv') {
         if (typeof isIVProduct === 'function' && isIVProduct(product)) return 1;
         const u = (product.urunAdi || '').toUpperCase();
@@ -607,24 +959,35 @@ function computeSingleLocationTier(product, profile) {
         return 999;
     }
 
-    const title = toTrLower(product.urunAdi || '');
-    const brand = toTrLower(product.marka || '');
-    const tags = toTrLower(product.tags || '');
-    const icerik = toTrLower(product.icerik || '');
-    const endikasyon = toTrLower(product.endikasyon || '');
+    const title = product._trTitle !== undefined ? product._trTitle : toTrLower(product.urunAdi || '');
+    const brand = product._trBrand !== undefined ? product._trBrand : toTrLower(product.marka || '');
+    const tags = product._trTags !== undefined ? product._trTags : toTrLower(Array.isArray(product.tags) ? product.tags.join(', ') : (product.tags || ''));
+    const icerik = product._trIcerik !== undefined ? product._trIcerik : toTrLower(product.icerik || '');
+    const endikasyon = product._trEndikasyon !== undefined ? product._trEndikasyon : toTrLower(product.endikasyon || '');
 
-    const titleClean = getCleanString(title);
-    const brandClean = getCleanString(brand);
-    const tagsClean = getCleanString(tags);
-    const icerikClean = getCleanString(icerik);
-    const endikasyonClean = getCleanString(endikasyon);
+    const titleClean = product._cleanTitle !== undefined ? product._cleanTitle : getCleanString(title);
+    const brandClean = product._cleanBrand !== undefined ? product._cleanBrand : getCleanString(brand);
+    const tagsClean = product._cleanTags !== undefined ? product._cleanTags : getCleanString(tags);
+    const icerikClean = product._cleanIcerik !== undefined ? product._cleanIcerik : getCleanString(icerik);
+    const endikasyonClean = product._cleanEndikasyon !== undefined ? product._cleanEndikasyon : getCleanString(endikasyon);
 
-    const { aliases, tokens, isEnzyme } = profile;
+    const titleCanon = product._canonTitle !== undefined ? product._canonTitle : getCanonicalCleanString(title);
+    const brandCanon = product._canonBrand !== undefined ? product._canonBrand : getCanonicalCleanString(brand);
+    const tagsCanon = product._canonTags !== undefined ? product._canonTags : getCanonicalCleanString(tags);
+    const icerikCanon = product._canonIcerik !== undefined ? product._canonIcerik : getCanonicalCleanString(icerik);
+    const endikasyonCanon = product._canonEndikasyon !== undefined ? product._canonEndikasyon : getCanonicalCleanString(endikasyon);
 
-    function testField(str, strClean) {
+    const titleCanonCol = product._canonColTitle !== undefined ? product._canonColTitle : collapseDoubleLetters(titleCanon);
+    const brandCanonCol = product._canonColBrand !== undefined ? product._canonColBrand : collapseDoubleLetters(brandCanon);
+    const tagsCanonCol = product._canonColTags !== undefined ? product._canonColTags : collapseDoubleLetters(tagsCanon);
+    const icerikCanonCol = product._canonColIcerik !== undefined ? product._canonColIcerik : collapseDoubleLetters(icerikCanon);
+    const endikasyonCanonCol = product._canonColEndikasyon !== undefined ? product._canonColEndikasyon : collapseDoubleLetters(endikasyonCanon);
+
+    const { aliases, compiledAliases, compiledTokenGroups, compiledDecompGroups, isSingleConceptQuery, isEnzyme, qCanonClean, qCanonCollapsed } = profile;
+
+    function testSingleField(str, strClean, strCanon, strCanonCol) {
         if (!str) return false;
         if (isEnzyme) {
-            // Must NOT match koenzim / coenzyme
             const enzymeRegex = /\b(enzim\w*|enzym\w*|enzyme\w*)\b/i;
             const m = str.match(enzymeRegex);
             if (m) {
@@ -637,75 +1000,72 @@ function computeSingleLocationTier(product, profile) {
             return false;
         }
 
-        // 1. Check direct aliases (standard string & whitespace-stripped)
-        for (const a of aliases) {
-            if (a.length <= 3) {
-                const re = new RegExp('\\b' + escapeRegex(a) + '\\b', 'i');
-                if (re.test(str)) return true;
-            } else {
-                if (str.includes(a)) return true;
-            }
-            // Space/hyphen-stripped comparison
-            // Matches "omega life" (aClean = "omegalife") in "omegalife 1200" (strClean = "omegalife1200")
-            // AND "omegalife" (aClean = "omegalife") in "omega life 1200" (strClean = "omegalife1200")
-            const aClean = getCleanString(a);
-            if (aClean.length >= 4 && strClean && strClean.includes(aClean)) {
-                return true;
-            }
+        // 1. Canonical compact match (handles "metil balance" <-> "Methylbalance", "metillife" <-> "Methylife", "omnibiyotik" <-> "OMNi-BiOTiC")
+        if (qCanonClean && qCanonClean.length >= 4 && strCanon) {
+            if (strCanon.includes(qCanonClean)) return true;
+            if (qCanonClean.length >= 6 && strCanonCol && strCanonCol.includes(qCanonCollapsed)) return true;
         }
 
-        // 2. Multi-token check: If query has multiple words (e.g. "omega 1200", "pan plus"),
-        // check if all tokens appear in this single field
-        if (tokens && tokens.length > 1) {
-            const allTokensInField = tokens.every(t => {
-                if (t.length <= 3) {
-                    const re = new RegExp('\\b' + escapeRegex(t) + '\\b', 'i');
-                    return re.test(str);
-                }
-                return str.includes(t) || (strClean && strClean.includes(t));
-            });
-            if (allTokensInField) return true;
+        // 2. Single-concept alias check (ONLY when single-concept query so multi-word queries require ALL words!)
+        if (isSingleConceptQuery) {
+            if (matchVariantGroupInField(compiledAliases, str, strClean, strCanon, strCanonCol)) return true;
+        }
+
+        // 3. Multi-token bilingual AND check: EVERY token group must match in this field
+        if (compiledTokenGroups && compiledTokenGroups.length >= 1) {
+            const allHit = compiledTokenGroups.every(grp => matchVariantGroupInField(grp, str, strClean, strCanon, strCanonCol));
+            if (allHit) return true;
+        }
+
+        // 4. Decompounded single-word check (e.g. "oceanfolat" -> "ocean" + "folat" inside "Ocean Methyl Folat")
+        if (compiledDecompGroups && compiledDecompGroups.length === 2) {
+            const bothHit = compiledDecompGroups.every(grp => matchVariantGroupInField(grp, str, strClean, strCanon, strCanonCol));
+            if (bothHit) return true;
         }
 
         return false;
     }
 
-    // Tier 1: Title Direct Match (İsimde Doğrudan Geçenler - En Üstte)
-    if (testField(title, titleClean)) return 1;
+    // Tier 1: Title Direct Match
+    if (testSingleField(title, titleClean, titleCanon, titleCanonCol)) return 1;
 
-    // Tier 2: Brand or Key Tag Match
-    if (testField(brand, brandClean) || testField(tags, tagsClean)) return 2;
+    // Tier 2: Brand or Tags Direct Match
+    if (testSingleField(brand, brandClean, brandCanon, brandCanonCol) ||
+        testSingleField(tags, tagsClean, tagsCanon, tagsCanonCol)) return 2;
 
-    // Tier 3: Formulation (icerik) Match
-    if (testField(icerik, icerikClean)) return 3;
+    // Tier 2 Cross-Field: Multi-token or Decompounded split across (Title + Brand + Tags), e.g. "orzax metil" or "orzaxmetil"
+    const tbtRaw = title + ' ' + brand + ' ' + tags;
+    const tbtClean = titleClean + brandClean + tagsClean;
+    const tbtCanon = titleCanon + brandCanon + tagsCanon;
+    const tbtCanonCol = titleCanonCol + brandCanonCol + tagsCanonCol;
+    if (compiledTokenGroups && compiledTokenGroups.length > 1) {
+        if (compiledTokenGroups.every(grp => matchVariantGroupInField(grp, tbtRaw, tbtClean, tbtCanon, tbtCanonCol))) return 2;
+    }
+    if (compiledDecompGroups && compiledDecompGroups.length === 2) {
+        if (compiledDecompGroups.every(grp => matchVariantGroupInField(grp, tbtRaw, tbtClean, tbtCanon, tbtCanonCol))) return 2;
+    }
+
+    // Tier 3: Formulation (icerik) Match or Cross-Field (Title + Brand + Tags + Icerik)
+    if (testSingleField(icerik, icerikClean, icerikCanon, icerikCanonCol)) return 3;
+    const allMetaRaw = tbtRaw + ' ' + icerik;
+    const allMetaClean = tbtClean + icerikClean;
+    const allMetaCanon = tbtCanon + icerikCanon;
+    const allMetaCanonCol = tbtCanonCol + icerikCanonCol;
+    if (compiledTokenGroups && compiledTokenGroups.length > 1) {
+        if (compiledTokenGroups.every(grp => matchVariantGroupInField(grp, allMetaRaw, allMetaClean, allMetaCanon, allMetaCanonCol))) return 3;
+    }
+    if (compiledDecompGroups && compiledDecompGroups.length === 2) {
+        if (compiledDecompGroups.every(grp => matchVariantGroupInField(grp, allMetaRaw, allMetaClean, allMetaCanon, allMetaCanonCol))) return 3;
+    }
 
     // Tier 4: Indication / Description (endikasyon) Match
-    if (testField(endikasyon, endikasyonClean)) return 4;
-
-    // Tier 2 Fallback: Multi-token split across (title + brand + tags)
-    // e.g. "solgar omega" where Solgar is Brand and Omega is Title/Tag
-    if (tokens && tokens.length > 1) {
-        const titleBrandTags = title + ' ' + brand + ' ' + tags;
-        const titleBrandTagsClean = getCleanString(titleBrandTags);
-        const allInTitleBrand = tokens.every(t => {
-            if (t.length <= 3) {
-                const re = new RegExp('\\b' + escapeRegex(t) + '\\b', 'i');
-                return re.test(titleBrandTags);
-            }
-            return titleBrandTags.includes(t) || titleBrandTagsClean.includes(t);
-        });
-        if (allInTitleBrand) return 2;
-
-        // Tier 3 Fallback: Multi-token split across metadata + formulation (icerik)
-        const allMeta = titleBrandTags + ' ' + icerik;
-        const allInIcerik = tokens.every(t => {
-            if (t.length <= 3) {
-                const re = new RegExp('\\b' + escapeRegex(t) + '\\b', 'i');
-                return re.test(allMeta);
-            }
-            return allMeta.includes(t);
-        });
-        if (allInIcerik) return 3;
+    if (testSingleField(endikasyon, endikasyonClean, endikasyonCanon, endikasyonCanonCol)) return 4;
+    if (compiledTokenGroups && compiledTokenGroups.length > 1) {
+        const fullRaw = allMetaRaw + ' ' + endikasyon;
+        const fullClean = allMetaClean + endikasyonClean;
+        const fullCanon = allMetaCanon + endikasyonCanon;
+        const fullCanonCol = allMetaCanonCol + endikasyonCanonCol;
+        if (compiledTokenGroups.every(grp => matchVariantGroupInField(grp, fullRaw, fullClean, fullCanon, fullCanonCol))) return 4;
     }
 
     return 999;
@@ -714,155 +1074,114 @@ function computeSingleLocationTier(product, profile) {
 // CLINICAL MODULAR QUERY ROUTER
 function getClinicalQueryIntent(query) {
     if (!query || !query.trim()) return null;
-    const q = query.toLowerCase().trim();
+    const q = toTrLower(query).trim();
 
-    // Sitikolin / Citicoline / Cognizin Ailesi
-    if (/^(sitikolin|citicoline|cognizin|cdp-kolin|cdp\s*kolin|cdp-choline|cdp\s*choline|sitikoline)$/i.test(q) ||
-        q.includes('sitikolin') || q.includes('citicoline') || q.includes('cognizin')) {
+    if (/^(sitikolin|citicoline|cognizin|cdp-kolin|cdp\s*kolin|cdp-choline|cdp\s*choline|sitikoline)$/i.test(q)) {
         return {
             family: 'CITICOLINE',
             unitType: 'mass',
+            exactPhrases: [q],
             filterRegex: /\b(sitikolin|citicoline|cognizin|cdp-kolin|cdp-choline|sitikoline)\b/i,
-            highlightTerms: [
-                'sitikolin', 'citicoline', 'cognizin', 'cdp-kolin', 'cdp-choline', 'cdp kolin', 'cdp choline', 'sitikoline'
-            ],
+            highlightTerms: ['sitikolin', 'citicoline', 'cognizin', 'cdp-kolin', 'cdp-choline', 'cdp kolin', 'cdp choline', 'sitikoline'],
             sortAliases: ['sitikolin', 'citicoline', 'cognizin', 'cdp-kolin', 'cdp-choline']
         };
     }
 
-    // Urolithin A / Ürolitin A / Mitopure Ailesi ("urolitin" <-> "urolithin a" <-> "ürolitin")
-    if (/^(urolitin|urolitin\s*a|ürolitin|ürolitin\s*a|urolithin|urolithin\s*a|urolithine|mitopure|prolithin|prolithin\s*a)$/i.test(q) ||
-        q.includes('urolitin') || q.includes('ürolitin') || q.includes('urolithin')) {
+    if (/^(urolitin|urolitin\s*a|ürolitin|ürolitin\s*a|urolithin|urolithin\s*a|urolithine|mitopure|prolithin|prolithin\s*a)$/i.test(q)) {
         return {
             family: 'UROLITHIN',
             unitType: 'mass',
+            exactPhrases: [q],
             filterRegex: /\b(urolitin|urolitin\s*a|ürolitin|ürolitin\s*a|urolithin|urolithin\s*a|mitopure|prolithin|n-ürolit)\b/i,
-            highlightTerms: [
-                'urolithin a', 'urolithin', 'urolitin a', 'urolitin', 'ürolitin a', 'ürolitin',
-                'mitopure', 'prolithin a', 'prolithin', 'n-ürolit'
-            ],
+            highlightTerms: ['urolithin a', 'urolithin', 'urolitin a', 'urolitin', 'ürolitin a', 'ürolitin', 'mitopure', 'prolithin a', 'prolithin', 'n-ürolit'],
             sortAliases: ['urolithin a', 'urolithin', 'urolitin a', 'urolitin', 'ürolitin a', 'ürolitin', 'mitopure', 'prolithin a']
         };
     }
 
-    // 1. D Vitamini Ailesi
-    if (/^(d\s*vitamini|vitamin\s*d|d-vitamini|d\s*vit|d3\s*vitamini|vitamin\s*d3|d3|d2|kolekalsiferol|cholecalciferol|ergokalsiferol)$/i.test(q) ||
-        (q.includes('d vitamini') || q.includes('vitamin d') || q === 'd3' || q === 'd')) {
+    if (/^(d\s*vitamini|vitamin\s*d|d-vitamini|d\s*vit|d3\s*vitamini|vitamin\s*d3|d3|d2|d|kolekalsiferol|cholecalciferol|ergokalsiferol)$/i.test(q)) {
         return {
             family: 'D_VITAMIN',
             unitType: 'iu',
+            exactPhrases: [q],
             filterRegex: /\b(d\s*vitamini|vitamin\s*d|d-vitamini|d3\b|d2\b|kolekalsiferol|cholecalciferol|ergokalsiferol|kalsidiol|calcifediol)\b/i,
-            highlightTerms: [
-                'd vitamini', 'd-vitamini', 'vitamin d', 'd3 vitamini', 'vitamin d3',
-                'd3', 'd2', 'kolekalsiferol', 'cholecalciferol', 'ergokalsiferol'
-            ],
+            highlightTerms: ['d vitamini', 'd-vitamini', 'vitamin d', 'd3 vitamini', 'vitamin d3', 'd3', 'd2', 'kolekalsiferol', 'cholecalciferol', 'ergokalsiferol'],
             sortAliases: ['vitamin d3', 'd3 vitamini', 'd3', 'kolekalsiferol', 'vitamin d', 'd vitamini']
         };
     }
 
-    // 2. B12 Vitamini (Özel Hassasiyet - B12 içermeyenler veya sadece emilim bahsedenler elenir)
-    if (/^(b12|vitamin\s*b12|b12\s*vitamini|b-12|metilkobalamin|adenozilkobalamin|hidroksokobalamin|siyanokobalamin|kobalamin)$/i.test(q) ||
-        q === 'b12' || q.includes('b12 vitamini') || q.includes('vitamin b12')) {
+    if (/^(b12|vitamin\s*b12|b12\s*vitamini|b-12|b\s*12|metilkobalamin|methylcobalamin|adenozilkobalamin|adenosylcobalamin|hidroksokobalamin|hydroxocobalamin|siyanokobalamin|cyanocobalamin|kobalamin|cobalamin)$/i.test(q)) {
         return {
             family: 'B12_VITAMIN',
             unitType: 'mcg',
-            filterRegex: /\b(b12\b|vitamin\s*b12|b12\s*vitamini|metilkobalamin|adenozilkobalamin|hidroksokobalamin|siyanokobalamin|kobalamin|mecobalactive)\b/i,
-            highlightTerms: [
-                'b12 vitamini', 'vitamin b12', 'b12', 'metilkobalamin', 'adenozilkobalamin',
-                'hidroksokobalamin', 'siyanokobalamin', 'kobalamin', 'mecobalactive'
-            ],
-            sortAliases: ['b12', 'metilkobalamin', 'adenozilkobalamin', 'hidroksokobalamin', 'kobalamin']
+            exactPhrases: [q],
+            filterRegex: /\b(b12\b|vitamin\s*b12|b12\s*vitamini|metilkobalamin|methylcobalamin|adenozilkobalamin|hidroksokobalamin|siyanokobalamin|kobalamin|cobalamin|mecobalactive)\b/i,
+            highlightTerms: ['b12 vitamini', 'vitamin b12', 'b12', 'metilkobalamin', 'methylcobalamin', 'adenozilkobalamin', 'hidroksokobalamin', 'siyanokobalamin', 'kobalamin', 'cobalamin', 'mecobalactive'],
+            sortAliases: ['b12', 'metilkobalamin', 'methylcobalamin', 'adenozilkobalamin', 'hidroksokobalamin', 'kobalamin']
         };
     }
 
-    // 3. Genel B Vitamini Ailesi
-    if (/^(b\s*vitamini|vitamin\s*b|b-vitamini|b\s*vit|b\s*kompleks|b-kompleks|b)$/i.test(q) ||
-        (q.includes('b vitamini') || q.includes('vitamin b') || q.includes('b kompleks'))) {
+    if (/^(b\s*vitamini|vitamin\s*b|b-vitamini|b\s*vit|b\s*kompleks|b-kompleks|b\s*complex|b-complex|b)$/i.test(q)) {
         return {
             family: 'B_VITAMIN',
             unitType: 'mass',
-            filterRegex: /\b(b\s*vitamini|vitamin\s*b|b-kompleks|b\s*kompleks|b1\b|b2\b|b3\b|b5\b|b6\b|b7\b|b9\b|b12\b|folat|folik\s*asit|metilfolat|kobalamin|metilkobalamin|adenozilkobalamin|hidroksokobalamin|tiamin|benfotiamin|riboflavin|niasin|niasinamid|nikotinamid|piridoksal|p-5-p|p5p|biyotin|biotin|pantotenik|quatrefolic|5-mthf|mecobalactive)\b/i,
-            highlightTerms: [
-                'b vitamini', 'b-vitamini', 'vitamin b', 'b kompleksi', 'b-kompleks',
-                'b12 vitamini', 'b12', 'b6 vitamini', 'b6', 'b1 vitamini', 'b1',
-                'b2 vitamini', 'b2', 'b3 vitamini', 'b3', 'b5 vitamini', 'b5',
-                'b7 vitamini', 'b7', 'b9 vitamini', 'b9',
-                'metilkobalamin', 'adenozilkobalamin', 'hidroksokobalamin', 'kobalamin',
-                'metilfolat', 'folat', 'folik asit', 'folinik asit', 'quatrefolic', '5-mthf',
-                'piridoksal-5-fosfat', 'piridoksal', 'p-5-p', 'p5p',
-                'benfotiamin', 'tiamin', 'riboflavin', 'niasin', 'niasinamid', 'nikotinamid',
-                'biyotin', 'biotin', 'pantotenik asit', 'mecobalactive'
-            ],
-            sortAliases: ['b-kompleks', 'b12', 'b6', 'folat', 'metilfolat', 'metilkobalamin']
+            exactPhrases: [q],
+            filterRegex: /\b(b\s*vitamini|vitamin\s*b|b-kompleks|b\s*kompleks|b\s*complex|b1\b|b2\b|b3\b|b5\b|b6\b|b7\b|b9\b|b12\b|folat|folate|folik\s*asit|metilfolat|methylfolate|kobalamin|metilkobalamin|methylcobalamin|tiamin|benfotiamin|riboflavin|niasin|niasinamid|piridoksal|p-5-p|p5p|biyotin|biotin|pantotenik|quatrefolic|5-mthf|mecobalactive)\b/i,
+            highlightTerms: ['b vitamini', 'vitamin b', 'b kompleksi', 'b-kompleks', 'b complex', 'b12', 'b6', 'b1', 'b2', 'b3', 'b5', 'b7', 'b9', 'metilkobalamin', 'methylcobalamin', 'metilfolat', 'methylfolate', 'folat', 'folate', 'quatrefolic', '5-mthf', 'p-5-p', 'p5p', 'biyotin', 'biotin'],
+            sortAliases: ['b-kompleks', 'b complex', 'b12', 'b6', 'folat', 'metilfolat', 'metilkobalamin']
         };
     }
 
-    // 4. C Vitamini Ailesi
-    if (/^(c\s*vitamini|vitamin\s*c|c-vitamini|c\s*vit|c)$/i.test(q) ||
-        (q.includes('c vitamini') || q.includes('vitamin c') || q.includes('ester-c'))) {
+    if (/^(c\s*vitamini|vitamin\s*c|c-vitamini|c\s*vit|ester-c|ester\s*c|c)$/i.test(q)) {
         return {
             family: 'C_VITAMIN',
             unitType: 'mass',
+            exactPhrases: [q],
             filterRegex: /\b(c\s*vitamini|vitamin\s*c|c-vitamini|askorbik\s*asit|ascorbic\s*acid|sodyum\s*askorbat|kalsiyum\s*askorbat|ester-c|ester\s*c|lipozomal\s*c)\b/i,
-            highlightTerms: [
-                'c vitamini', 'c-vitamini', 'vitamin c', 'askorbik asit', 'ascorbic acid',
-                'sodyum askorbat', 'kalsiyum askorbat', 'ester-c', 'ester c', 'lipozomal c'
-            ],
-            sortAliases: ['vitamin c', 'c vitamini', 'askorbik asit', 'ester-c']
+            highlightTerms: ['c vitamini', 'c-vitamini', 'vitamin c', 'askorbik asit', 'ascorbic acid', 'sodyum askorbat', 'kalsiyum askorbat', 'ester-c', 'ester c', 'lipozomal c'],
+            sortAliases: ['vitamin c', 'c vitamini', 'askorbik asit', 'ascorbic acid', 'ester-c']
         };
     }
 
-    // 5. D3+K2 / K Vitamini
-    if (q === 'd3k2' || q === 'd3 k2' || q === 'd3+k2' || q === 'd3/k2' ||
-        q === 'k2' || q === 'k vitamini' || q === 'vitamin k' || q === 'k') {
+    if (/^(d3k2|d3\s*k2|d3\+k2|d3\/k2|d3-k2|k2|k2\s*vitamini|vitamin\s*k2|k\s*vitamini|vitamin\s*k|k)$/i.test(q)) {
         return {
             family: 'K_VITAMIN',
             unitType: 'mass',
+            exactPhrases: [q],
             filterRegex: /\b(d3k2|d3\+k2|d3\s*k2|k2\b|k1\b|mk-7|mk7|menakinon|menaquinone|k\s*vitamini|vitamin\s*k)\b/i,
-            highlightTerms: [
-                'd3k2', 'd3+k2', 'd3 k2', 'vitamin d3', 'vitamin k2', 'd3', 'k2',
-                'mk-7', 'mk7', 'menakinon', 'menaquinone'
-            ],
+            highlightTerms: ['d3k2', 'd3+k2', 'd3 k2', 'vitamin d3', 'vitamin k2', 'd3', 'k2', 'mk-7', 'mk7', 'menakinon', 'menaquinone'],
             sortAliases: ['k2', 'mk-7', 'mk7', 'menakinon']
         };
     }
 
-    // 6. Magnezyum
-    if (q.includes('magnezyum') || q.includes('magnesium') || q === 'mg') {
+    if (/^(magnezyum|magnesium|mg)$/i.test(q)) {
         return {
             family: 'MAGNESIUM',
             unitType: 'mass',
-            filterRegex: /\b(magnezyum|magnesium|bisglisinat|glisinat|malat|taurat|sitrat|l-treonat|threonate)\b/i,
-            highlightTerms: [
-                'magnezyum', 'magnesium', 'bisglisinat', 'glisinat', 'malat',
-                'taurat', 'sitrat', 'l-treonat', 'threonate'
-            ],
-            sortAliases: ['magnezyum', 'magnesium', 'bisglisinat', 'malat', 'taurat', 'sitrat', 'l-treonat']
+            exactPhrases: [q],
+            filterRegex: /\b(magnezyum|magnesium|bisglisinat|bisglycinate|glisinat|glycinate|malat|malate|taurat|taurate|sitrat|citrate|l-treonat|threonate)\b/i,
+            highlightTerms: ['magnezyum', 'magnesium', 'bisglisinat', 'bisglycinate', 'glisinat', 'glycinate', 'malat', 'malate', 'taurat', 'taurate', 'sitrat', 'citrate', 'l-treonat', 'threonate'],
+            sortAliases: ['magnezyum', 'magnesium', 'bisglisinat', 'bisglycinate', 'malat', 'taurat', 'sitrat', 'l-treonat']
         };
     }
 
-    // 7. Akkermansia
-    if (q.includes('akkermansia')) {
+    if (/^(akkermansia|akkermansia\s*muciniphila)$/i.test(q)) {
         return {
             family: 'AKKERMANSIA',
             unitType: 'mass',
+            exactPhrases: [q],
             filterRegex: /\b(akkermansia|akkermansia\s*muciniphila)\b/i,
             highlightTerms: ['akkermansia', 'akkermansia muciniphila'],
             sortAliases: ['akkermansia', 'akkermansia muciniphila']
         };
     }
 
-    // 8. Koenzim Q10 / CoQ10 / Ubikinon / Ubiquinol Ailesi
-    if (/^(coq10|coq-10|coq\s*10|koenzim\s*q10|koenzim\s*q-10|koenzim\s*q\s*10|coenzyme\s*q10|coenzyme\s*q-10|ubiquinone|ubikinon|ubiquinol|ubikinol|q10)$/i.test(q) ||
-        q.includes('coq10') || q.includes('coq 10') || q.includes('koenzim q10') || q.includes('coenzyme q10') || q.includes('ubikinon') || q.includes('ubiquinone') || q.includes('ubiquinol') || q.includes('ubikinol')) {
+    if (/^(coq10|coq-10|coq\s*10|koenzim\s*q10|koenzim\s*q-10|koenzim\s*q\s*10|coenzyme\s*q10|coenzyme\s*q-10|ubiquinone|ubikinon|ubiquinol|ubikinol|q10)$/i.test(q)) {
         return {
             family: 'COQ10',
             unitType: 'mass',
+            exactPhrases: [q],
             filterRegex: /\b(coq10|coq-10|coq\s*10|koenzim\s*q10|koenzim\s*q-10|koenzim\s*q\s*10|coenzyme\s*q10|coenzyme\s*q-10|ubiquinone|ubikinon|ubiquinol|ubikinol|kaneka|ubqh|q-evail|coqnol)\b/i,
-            highlightTerms: [
-                'koenzim q10', 'koenzim q-10', 'coq10', 'coq-10', 'coenzyme q10', 'coenzyme q-10',
-                'ubikinon', 'ubiquinone', 'ubikinol', 'ubiquinol', 'kaneka qh', 'ubqh', 'q-evail', 'coqnol'
-            ],
+            highlightTerms: ['koenzim q10', 'koenzim q-10', 'coq10', 'coq-10', 'coenzyme q10', 'coenzyme q-10', 'ubikinon', 'ubiquinone', 'ubikinol', 'ubiquinol', 'kaneka qh', 'ubqh', 'q-evail', 'coqnol'],
             sortAliases: ['coq10', 'koenzim q10', 'ubiquinol', 'ubikinol', 'ubiquinone', 'ubikinon', 'coenzyme q10']
         };
     }
@@ -880,31 +1199,16 @@ function highlightMatch(text, query1, query2) {
     let terms = [];
     [q1, q2].forEach(q => {
         if (!q) return;
-        const intent = getClinicalQueryIntent(q);
-        if (intent) {
-            terms.push(...intent.highlightTerms);
-        } else {
-            const rawTokens = q.split(/\s+/).filter(t => t.length > 0);
-            const meaningfulTokens = rawTokens.filter(t => !['vitamini', 'vitamını', 'vitamin', 'vit'].includes(t));
-            const activeTokens = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
-
-            terms.push(q);
-            const qClean = q.replace(/[\s\-_'’.,/()+=]+/g, '');
-            if (qClean && qClean !== q && qClean.length >= 3) {
-                terms.push(qClean);
-            }
-
-            activeTokens.forEach(t => {
-                if (t.length > 1 || ['b', 'c', 'd', 'k', 'e', 'a'].includes(t)) {
-                    terms.push(t);
-                }
-            });
-            const matchedIng = matchQueryToIngredient(q);
-            if (matchedIng) {
-                terms.push(matchedIng.name.toLowerCase());
-                matchedIng.aliases.forEach(a => terms.push(a.toLowerCase()));
-            }
+        const prof = getExtendedQueryProfile(q);
+        if (prof && prof.intent && prof.isSingleConceptQuery) {
+            terms.push(...prof.intent.highlightTerms);
         }
+        if (prof) {
+            prof.aliases.forEach(a => { if (a.length >= 2) terms.push(a); });
+            (prof.tokenGroups || []).forEach(grp => grp.forEach(v => { if (v.length >= 2) terms.push(v); }));
+            (prof.decompGroups || []).forEach(grp => grp.forEach(v => { if (v.length >= 2) terms.push(v); }));
+        }
+        terms.push(q);
     });
 
     terms = [...new Set(terms)].filter(t => t.length > 0).sort((a, b) => b.length - a.length);
@@ -1079,19 +1383,27 @@ function filterAndSortProducts() {
     if (q1 || q2 || qEx) {
         const prof1 = q1 ? getExtendedQueryProfile(q1) : null;
         const prof2 = q2 ? getExtendedQueryProfile(q2) : null;
+        const profEx = qEx ? getExtendedQueryProfile(qEx) : null;
         const primaryProf = prof1 || prof2;
 
-        list = list.filter(p => {
-            // Negative mentions filter (e.g. "B12 içermez", "şekersiz", etc.)
-            const titleAndIcerik = ((p.urunAdi || '') + ' ' + (p.icerik || '')).toLowerCase();
-            if (prof1 && prof1.aliases) {
-                const negRe = new RegExp('\\b(' + prof1.aliases.map(escapeRegex).join('|') + ')\\b[^.!?\\n]{0,25}?(içermez|bulunmaz|yoktur|free)', 'i');
-                if (negRe.test(titleAndIcerik)) return false;
-            }
-            if (prof2 && prof2.aliases) {
-                const negRe = new RegExp('\\b(' + prof2.aliases.map(escapeRegex).join('|') + ')\\b[^.!?\\n]{0,25}?(içermez|bulunmaz|yoktur|free)', 'i');
-                if (negRe.test(titleAndIcerik)) return false;
-            }
+        // Direct-adjacency negative filter ONLY (e.g. "methyl-free", "melatonin-free", "without melatonin", "b12 içermez")
+        // Never falsely rejects "Melatonin 10 mg (%100 Drug-Free)" or "Gluten/Şeker içermez"!
+        const buildNegRegex = (prof) => {
+            if (!prof) return null;
+            const negSet = new Set(prof.aliases || []);
+            (prof.tokenGroups || []).forEach(grp => grp.forEach(v => negSet.add(v)));
+            (prof.decompGroups || []).forEach(grp => grp.forEach(v => negSet.add(v)));
+            const safeTerms = [...negSet].filter(a => a && a.length >= 2).map(escapeRegex).join('|');
+            if (!safeTerms) return null;
+            return new RegExp('(?:\\b(?:' + safeTerms + ')[-\\s]{1,3}(?:içermez|bulunmaz|yoktur|free)\\b|\\bwithout\\s+(?:' + safeTerms + ')\\b)', 'i');
+        };
+        const negRe1 = buildNegRegex(prof1);
+        const negRe2 = buildNegRegex(prof2);
+
+        const applyQueryFilter = (sourceList) => sourceList.filter(p => {
+            const titleAndIcerik = (p._trTitle || '') + ' ' + (p._trIcerik || '');
+            if (negRe1 && negRe1.test(titleAndIcerik)) return false;
+            if (negRe2 && negRe2.test(titleAndIcerik)) return false;
 
             if (prof1) {
                 const t1 = computeSingleLocationTier(p, prof1);
@@ -1109,13 +1421,32 @@ function filterAndSortProducts() {
                 p._loc2 = null;
             }
 
-            if (qEx) {
-                const exLower = toTrLower(qEx);
-                const fullText = toTrLower((p.urunAdi || '') + ' ' + (p.icerik || '') + ' ' + (p.marka || '') + ' ' + (p.tags || ''));
-                if (fullText.includes(exLower)) return false;
+            if (profEx) {
+                const tEx = computeSingleLocationTier(p, profEx);
+                if (tEx < 999) return false;
             }
             return true;
         });
+
+        list = applyQueryFilter(list);
+
+        // Smart Origin Fallback: If user had TR or ABD filter active from an earlier search,
+        // and the new specific query yields 0 results in that origin while matching in ALL, switch to ALL automatically!
+        if (list.length === 0 && currentOrigin !== 'ALL' && (q1 || q2)) {
+            const allPool = currentModule === 'HEPSI'
+                ? [...ALL_PRODUCTS]
+                : ALL_PRODUCTS.filter(p => isModuleMatch(p, currentModule));
+            const fallbackMatches = applyQueryFilter(allPool);
+            if (fallbackMatches.length > 0) {
+                currentOrigin = 'ALL';
+                if (typeof document !== 'undefined' && document.querySelectorAll) {
+                    document.querySelectorAll('.origin-btn').forEach(btn => {
+                        if (btn.classList) btn.classList.toggle('active', btn.dataset && btn.dataset.origin === 'ALL');
+                    });
+                }
+                list = fallbackMatches;
+            }
+        }
 
         if (primaryProf) {
             targetSortAliases = primaryProf.aliases;
@@ -1481,15 +1812,9 @@ function selectOriginFilter(orig) {
 
 let searchDebounceTimer = null;
 
-function onSearch1Input(val) {
+function scheduleSearchRender() {
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => {
-        searchQuery1 = (val || '').trim();
-        searchQuery = [searchQuery1, searchQuery2].filter(Boolean).join(' ');
-        if (activeRankingIngredient && (!searchQuery1 || searchQuery1.toLowerCase() !== activeRankingIngredient.name.toLowerCase())) {
-            activeRankingIngredient = null;
-        }
-        updateClearButtons();
         if ((searchQuery1 || searchQuery2) && currentModule !== 'HEPSI') {
             currentModule = 'HEPSI';
             document.querySelectorAll('.module-tab').forEach(btn => {
@@ -1498,34 +1823,34 @@ function onSearch1Input(val) {
         }
         currentRenderLimit = PAGE_CHUNK;
         renderAll();
-    }, 60);
+    }, 45);
+}
+
+function onSearch1Input(val) {
+    searchQuery1 = (val || '').trim();
+    const inp2 = document.getElementById('secondSearchInput');
+    if (inp2 && inp2.tagName === 'INPUT' && typeof inp2.value === 'string') searchQuery2 = inp2.value.trim();
+    searchQuery = [searchQuery1, searchQuery2].filter(Boolean).join(' ');
+    if (activeRankingIngredient && (!searchQuery1 || searchQuery1.toLowerCase() !== activeRankingIngredient.name.toLowerCase())) {
+        activeRankingIngredient = null;
+    }
+    updateClearButtons();
+    scheduleSearchRender();
 }
 
 function onSearch2Input(val) {
-    clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(() => {
-        searchQuery2 = (val || '').trim();
-        searchQuery = [searchQuery1, searchQuery2].filter(Boolean).join(' ');
-        updateClearButtons();
-        if ((searchQuery1 || searchQuery2) && currentModule !== 'HEPSI') {
-            currentModule = 'HEPSI';
-            document.querySelectorAll('.module-tab').forEach(btn => {
-                btn.classList.toggle('active', btn.dataset.module === 'HEPSI');
-            });
-        }
-        currentRenderLimit = PAGE_CHUNK;
-        renderAll();
-    }, 60);
+    searchQuery2 = (val || '').trim();
+    const inp1 = document.getElementById('mainSearchInput');
+    if (inp1 && inp1.tagName === 'INPUT' && typeof inp1.value === 'string') searchQuery1 = inp1.value.trim();
+    searchQuery = [searchQuery1, searchQuery2].filter(Boolean).join(' ');
+    updateClearButtons();
+    scheduleSearchRender();
 }
 
 function onSearchExcludeInput(val) {
-    clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(() => {
-        searchExclude = (val || '').trim();
-        updateClearButtons();
-        currentRenderLimit = PAGE_CHUNK;
-        renderAll();
-    }, 60);
+    searchExclude = (val || '').trim();
+    updateClearButtons();
+    scheduleSearchRender();
 }
 
 function onSearchInput(val) {
