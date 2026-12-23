@@ -570,6 +570,7 @@ function getCanonicalText(str) {
         .replace(/pyridoxal/g, 'piridoksal')
         .replace(/pyridoxine/g, 'piridoksin')
         .replace(/cholecalciferol/g, 'kolekalsiferol')
+        .replace(/calcidiol|calcifediol|kalsifediol/g, 'kalsidiol')
         .replace(/menaquinone/g, 'menakinon')
         .replace(/tocopherol/g, 'tokoferol')
         .replace(/tocotrienol/g, 'tokotrienol')
@@ -646,7 +647,9 @@ const BILINGUAL_SYNONYM_GROUPS = [
     ['postbiyotik', 'postbiotic', 'postbiotics'],
     ['bütirat', 'butirat', 'butyrate'],
     ['hyaluronik', 'hiyalüronik', 'hiyaluronik', 'hyaluronic'],
-    ['karnitin', 'carnitine', 'l-karnitin', 'l-carnitine', 'alcar'],
+    ['karnitin', 'carnitine', 'l-karnitin', 'l-carnitine'],
+    ['alcar', 'asetil l-karnitin', 'asetil karnitin', 'acetyl l-carnitine', 'acetyl-l-carnitine'],
+    ['kalsidiol', 'calcidiol', 'calcifediol', 'kalsifediol', '25(oh)d'],
     ['teanin', 'theanine', 'l-teanin', 'l-theanine'],
     ['taurin', 'taurine'],
     ['arjinin', 'arginine', 'l-arjinin', 'l-arginine'],
@@ -716,7 +719,7 @@ const BILINGUAL_SYNONYM_GROUPS = [
 ];
 
 const COMPOUND_SPLIT_PREFIXES = [
-    'omnibiyotik', 'metacare', 'magnezyum', 'probiyotik', 'prebiyotik', 'lipozomal',
+    'longevicals', 'goodday', 'omnibiyotik', 'metacare', 'magnezyum', 'probiyotik', 'prebiyotik', 'lipozomal',
     'nutraxin', 'venatura', 'sorvagen', 'swanson', 'koenzim', 'kolajen', 'vitamin',
     'nbtlife', 'newlife', 'velavit', 'wellcare', 'bigjoy', 'natrol', 'thorne',
     'solgar', 'voonka', 'ocean', 'orzax', 'assos', 'metil', 'aktif', 'omega'
@@ -725,7 +728,7 @@ const COMPOUND_SPLIT_PREFIXES = [
 // Words that must match on word-start / word-boundary to avoid false inner-word substrings (e.g. "iron" inside "spironolactone")
 const BOUNDARY_STRICT_WORDS = new Set([
     'iron', 'bor', 'boron', 'msm', 'nac', 'epa', 'dha', 'gla', 'cla', 'ala', 'tmg',
-    'sac', 'saç', 'hair', 'cilt', 'skin', 'bone', 'gut', 'tab', 'vit', 'kelp'
+    'sac', 'saç', 'hair', 'cilt', 'skin', 'bone', 'gut', 'tab', 'vit', 'kelp', 'fastd', 'alcar'
 ]);
 
 function getBilingualTokenVariants(tok, isMultiTokenQuery = false) {
@@ -1001,7 +1004,7 @@ function computeSingleLocationTier(product, profile) {
         }
 
         // 1. Canonical compact match (handles "metil balance" <-> "Methylbalance", "metillife" <-> "Methylife", "omnibiyotik" <-> "OMNi-BiOTiC")
-        if (qCanonClean && qCanonClean.length >= 4 && strCanon) {
+        if (qCanonClean && qCanonClean.length >= 4 && !BOUNDARY_STRICT_WORDS.has(qCanonClean) && strCanon) {
             if (strCanon.includes(qCanonClean)) return true;
             if (qCanonClean.length >= 6 && strCanonCol && strCanonCol.includes(qCanonCollapsed)) return true;
         }
