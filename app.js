@@ -722,13 +722,13 @@ const COMPOUND_SPLIT_PREFIXES = [
     'longevicals', 'goodday', 'omnibiyotik', 'metacare', 'magnezyum', 'probiyotik', 'prebiyotik', 'lipozomal',
     'nutraxin', 'venatura', 'sorvagen', 'swanson', 'koenzim', 'kolajen', 'vitamin',
     'nbtlife', 'newlife', 'velavit', 'wellcare', 'bigjoy', 'natrol', 'thorne',
-    'solgar', 'voonka', 'ocean', 'orzax', 'assos', 'metil', 'aktif', 'omega'
+    'solgar', 'voonka', 'ocean', 'orzax', 'assos', 'metil', 'aktif', 'omega', 'now'
 ];
 
 // Words that must match on word-start / word-boundary to avoid false inner-word substrings (e.g. "iron" inside "spironolactone")
 const BOUNDARY_STRICT_WORDS = new Set([
     'iron', 'bor', 'boron', 'msm', 'nac', 'epa', 'dha', 'gla', 'cla', 'ala', 'tmg',
-    'sac', 'saç', 'hair', 'cilt', 'skin', 'bone', 'gut', 'tab', 'vit', 'kelp', 'fastd', 'alcar'
+    'sac', 'saç', 'hair', 'cilt', 'skin', 'bone', 'gut', 'tab', 'vit', 'kelp', 'fastd', 'alcar', 'now'
 ]);
 
 function getBilingualTokenVariants(tok, isMultiTokenQuery = false) {
