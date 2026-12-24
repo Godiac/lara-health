@@ -1354,16 +1354,52 @@ function isModuleMatch(product, mod) {
     }
 }
 
+function isTrOriginProduct(p) {
+    if (!p) return true;
+    const m = String(p.mensei || 'TR').trim();
+    return m === 'TR' || m === 'Türkiye';
+}
+
+function getOriginDisplayMeta(p) {
+    const m = String((p && p.mensei) || 'TR').trim();
+    if (m === 'TR' || m === 'Türkiye') {
+        return { isTr: true, cssClass: 'origin-tr', shortLabel: '🇹🇷 TR', modalLabel: '🇹🇷 Türkiye (Eczane & Resmi Satış)' };
+    }
+    const countryMap = {
+        'ABD': { flag: '🇺🇸', short: 'ABD', full: 'ABD' },
+        'Almanya': { flag: '🇩🇪', short: 'Almanya', full: 'Almanya' },
+        'Fransa': { flag: '🇫🇷', short: 'Fransa', full: 'Fransa' },
+        'İngiltere': { flag: '🇬🇧', short: 'İngiltere', full: 'İngiltere (Birleşik Krallık)' },
+        'Birleşik Krallık': { flag: '🇬🇧', short: 'İngiltere', full: 'İngiltere (Birleşik Krallık)' },
+        'İsviçre': { flag: '🇨🇭', short: 'İsviçre', full: 'İsviçre' },
+        'Yeni Zelanda': { flag: '🇳🇿', short: 'Y. Zelanda', full: 'Yeni Zelanda' },
+        'Avusturya': { flag: '🇦🇹', short: 'Avusturya', full: 'Avusturya' },
+        'İtalya': { flag: '🇮🇹', short: 'İtalya', full: 'İtalya' },
+        'Danimarka': { flag: '🇩🇰', short: 'Danimarka', full: 'Danimarka' },
+        'Hollanda': { flag: '🇳🇱', short: 'Hollanda', full: 'Hollanda' }
+    };
+    const info = countryMap[m] || { flag: '🌍', short: m || 'Diğer', full: m || 'Yurt Dışı' };
+    return {
+        isTr: false,
+        cssClass: 'origin-diger',
+        shortLabel: info.flag + ' ' + info.short,
+        modalLabel: info.flag + ' ' + info.full + ' (Diğer / Yurt Dışı)'
+    };
+}
+
 // PRECISION FILTER AND SORT (EN YÜKSEKTEN EN DÜŞÜĞE DOĞRU OTOMATİK SIRALAMA)
 function filterAndSortProducts() {
     initProductSearchIndex();
     let list = [...ALL_PRODUCTS];
 
-    // 1. Origin filter (TR vs ABD)
+    // 1. Origin filter (TR vs Diğer [TR hariç tüm ülkeler])
     if (currentOrigin !== 'ALL') {
         list = list.filter(p => {
             if (currentOrigin === 'TR') {
-                return p.mensei === 'TR' || (p.mensei && (p.mensei.includes('TR') || p.mensei.includes('Türkiye') || p.mensei.includes('Institut AllergoSan')));
+                return isTrOriginProduct(p);
+            }
+            if (currentOrigin === 'DIGER' || currentOrigin === 'ABD') {
+                return !isTrOriginProduct(p);
             }
             return p.mensei === currentOrigin;
         });
@@ -1641,10 +1677,12 @@ function renderAll(isIncremental = false) {
 function updateOriginBadges() {
     const elAll = document.getElementById('badgeOriginAll');
     const elTr = document.getElementById('badgeOriginTr');
-    const elAbd = document.getElementById('badgeOriginAbd');
+    const elDiger = document.getElementById('badgeOriginDiger') || document.getElementById('badgeOriginAbd');
+    const trCount = ALL_PRODUCTS.filter(p => isTrOriginProduct(p)).length;
+    const digerCount = ALL_PRODUCTS.length - trCount;
     if (elAll) elAll.textContent = ALL_PRODUCTS.length.toLocaleString('tr-TR');
-    if (elTr) elTr.textContent = ALL_PRODUCTS.filter(p => p.mensei === 'TR').length.toLocaleString('tr-TR');
-    if (elAbd) elAbd.textContent = ALL_PRODUCTS.filter(p => p.mensei === 'ABD').length.toLocaleString('tr-TR');
+    if (elTr) elTr.textContent = trCount.toLocaleString('tr-TR');
+    if (elDiger) elDiger.textContent = digerCount.toLocaleString('tr-TR');
 }
 
 function renderCarouselTrack() {
@@ -2012,7 +2050,7 @@ function renderProductsTable(products, isIncremental = false) {
                     <div class="table-indication-text" title="${escapeHtml(p.endikasyon || '')}">${highlightedIndication}</div>
                 </td>
                 <td style="width: 90px; text-align: center;">
-                    <span class="table-origin-badge origin-${(p.mensei || 'TR').toLowerCase()}">${p.mensei || 'TR'}</span>
+                    <span class="table-origin-badge ${getOriginDisplayMeta(p).cssClass}">${getOriginDisplayMeta(p).shortLabel}</span>
                 </td>
                 <td style="width: 110px; text-align: right;" onclick="event.stopPropagation();">
                     <button class="table-btn-rx ${isInRx ? 'active added' : ''}" onclick="event.stopPropagation(); togglePrescriptionItem(${p.id});" title="${isInRx ? 'Bu takviyeyi reçeteden çıkar' : 'Reçeteye ekle'}">
@@ -2088,7 +2126,7 @@ function renderProductsGrid(products, isIncremental = false) {
             <div class="product-card" onclick="openDetailModal(${p.id})">
                 <div class="card-img-wrap">
                     ${imgEl}
-                    <span class="card-origin-pill origin-${(p.mensei || 'TR').toLowerCase()}">${p.mensei || 'TR'}</span>
+                    <span class="card-origin-pill ${getOriginDisplayMeta(p).cssClass}">${getOriginDisplayMeta(p).shortLabel}</span>
                 </div>
                 <div class="card-body">
                     ${tierBadge}
@@ -2444,8 +2482,9 @@ function openDetailModal(id) {
     document.getElementById('modalTitle').innerHTML = highlightMatch(p.urunAdi, searchQuery);
 
     const mb = document.getElementById('modalMenseiBadge');
-    mb.className = p.mensei === 'TR' ? 'badge-mensei badge-mensei-tr' : 'badge-mensei badge-mensei-abd';
-    mb.textContent = p.mensei === 'TR' ? '🇹🇷 Türkiye Eczane & Yerli' : '🇺🇸 ABD / İthal Fonksiyonel';
+    const origMeta = getOriginDisplayMeta(p);
+    mb.className = origMeta.isTr ? 'badge-mensei badge-mensei-tr' : 'badge-mensei badge-mensei-diger';
+    mb.textContent = origMeta.modalLabel;
 
     const fullIcerikEl = document.getElementById('modalIcerikFull');
     if (fullIcerikEl) {
